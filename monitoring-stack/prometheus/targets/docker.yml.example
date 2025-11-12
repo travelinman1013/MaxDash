@@ -1,0 +1,11 @@
+# Docker Daemon Targets - File-based Service Discovery
+# Copy this file to docker.yml and customize for your environment
+# Note: Requires Docker daemon metrics enabled (see README)
+
+- targets:
+    - 'host1.example.com:9323'
+    - 'host2.example.com:9323'
+  labels:
+    env: 'production'
+    datacenter: 'dc1'
+    service: 'docker'

@@ -1,0 +1,34 @@
+# Node Exporter Targets - File-based Service Discovery
+# Copy this file to nodes.yml and customize for your environment
+# Prometheus will automatically reload changes every 30 seconds
+
+# Example configuration for multiple hosts
+- targets:
+    - 'host1.example.com:9100'
+    - 'host2.example.com:9100'
+    - '192.168.1.10:9100'
+  labels:
+    env: 'production'
+    datacenter: 'dc1'
+    region: 'us-east'
+    service: 'node-exporter'
+
+# Example: Separate groups with different labels
+- targets:
+    - 'host3.example.com:9100'
+    - 'host4.example.com:9100'
+  labels:
+    env: 'staging'
+    datacenter: 'dc2'
+    region: 'us-west'
+    service: 'node-exporter'
+
+# Example: Single host with custom labels
+- targets:
+    - 'database-server.example.com:9100'
+  labels:
+    env: 'production'
+    datacenter: 'dc1'
+    role: 'database'
+    team: 'data'
+    service: 'node-exporter'

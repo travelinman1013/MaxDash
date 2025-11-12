@@ -1,0 +1,7 @@
+# Place your dashboard JSON files here
+# You can export dashboards from Grafana UI or import from grafana.com
+
+# Recommended dashboards to import:
+# - Node Exporter Full: https://grafana.com/grafana/dashboards/1860
+# - Docker Container & Host Metrics: https://grafana.com/grafana/dashboards/179
+# - Prometheus Stats: https://grafana.com/grafana/dashboards/3662

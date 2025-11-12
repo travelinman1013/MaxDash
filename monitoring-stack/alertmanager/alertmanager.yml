@@ -1,0 +1,116 @@
+# Alertmanager Configuration
+# https://prometheus.io/docs/alerting/latest/configuration/
+
+global:
+  # Default resolution timeout
+  resolve_timeout: 5m
+
+# Route tree for alert distribution
+route:
+  # Default receiver for alerts
+  receiver: 'default'
+
+  # Group alerts by these labels
+  group_by: ['alertname', 'cluster', 'service', 'instance']
+
+  # How long to wait before sending initial notification
+  group_wait: 30s
+
+  # How long to wait before sending notification about new alerts
+  group_interval: 5m
+
+  # How long to wait before re-sending a notification
+  repeat_interval: 4h
+
+  # Child routes
+  routes:
+    # Critical alerts
+    - match:
+        severity: critical
+      receiver: 'critical'
+      group_wait: 10s
+      repeat_interval: 1h
+
+    # Warning alerts
+    - match:
+        severity: warning
+      receiver: 'warning'
+      repeat_interval: 4h
+
+    # Info alerts
+    - match:
+        severity: info
+      receiver: 'info'
+      repeat_interval: 12h
+
+# Inhibition rules - suppress certain alerts when others are firing
+inhibit_rules:
+  # Inhibit warning if critical alert for same instance is firing
+  - source_match:
+      severity: 'critical'
+    target_match:
+      severity: 'warning'
+    equal: ['instance', 'alertname']
+
+  # Inhibit all alerts if host is down
+  - source_match:
+      alertname: 'HostDown'
+    target_match_re:
+      alertname: '.*'
+    equal: ['instance']
+
+  # Inhibit container alerts if Docker daemon is down
+  - source_match:
+      alertname: 'DockerDaemonDown'
+    target_match_re:
+      alertname: 'Container.*'
+    equal: ['instance']
+
+# Receivers - notification destinations
+receivers:
+  # Default receiver (logs only for now)
+  - name: 'default'
+    # Add email/slack configs here when ready
+    # email_configs:
+    #   - to: 'ops-team@example.com'
+    # slack_configs:
+    #   - channel: '#alerts'
+    #     api_url: 'https://hooks.slack.com/services/YOUR/WEBHOOK/URL'
+
+  # Critical alerts
+  - name: 'critical'
+    # Add email/slack/pagerduty configs here when ready
+    # email_configs:
+    #   - to: 'oncall@example.com'
+    # slack_configs:
+    #   - channel: '#critical-alerts'
+    #     api_url: 'https://hooks.slack.com/services/YOUR/WEBHOOK/URL'
+
+  # Warning alerts
+  - name: 'warning'
+    # Add notification configs here when ready
+
+  # Info alerts
+  - name: 'info'
+    # Add notification configs here when ready
+
+# To enable email alerts, uncomment and configure:
+# 1. Add to global section:
+#    smtp_from: 'alerts@example.com'
+#    smtp_smarthost: 'smtp.gmail.com:587'
+#    smtp_auth_username: 'your-email@gmail.com'
+#    smtp_auth_password: 'your-app-password'
+#    smtp_require_tls: true
+#
+# 2. Add to receivers section:
+#    email_configs:
+#      - to: 'recipient@example.com'
+#
+# To enable Slack alerts, uncomment and configure:
+# 1. Add to global section:
+#    slack_api_url: 'https://hooks.slack.com/services/YOUR/WEBHOOK/URL'
+#
+# 2. Add to receivers section:
+#    slack_configs:
+#      - channel: '#alerts'
+#        text: 'Alert: {{ .GroupLabels.alertname }}'

@@ -1,0 +1,20 @@
+# Application Metrics Targets - File-based Service Discovery
+# Copy this file to applications.yml and add your application endpoints
+# Applications should expose Prometheus metrics on /metrics endpoint
+
+- targets:
+    - 'app1.example.com:8000'
+    - 'app2.example.com:8000'
+  labels:
+    env: 'production'
+    app: 'web-api'
+    version: 'v1.2.3'
+    service: 'application'
+
+- targets:
+    - 'worker1.example.com:9000'
+  labels:
+    env: 'production'
+    app: 'background-worker'
+    version: 'v2.0.0'
+    service: 'application'

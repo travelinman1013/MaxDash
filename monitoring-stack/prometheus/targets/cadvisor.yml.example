@@ -1,0 +1,11 @@
+# cAdvisor Targets - File-based Service Discovery
+# Copy this file to cadvisor.yml and customize for your environment
+
+- targets:
+    - 'host1.example.com:8080'
+    - 'host2.example.com:8080'
+    - '192.168.1.10:8080'
+  labels:
+    env: 'production'
+    datacenter: 'dc1'
+    service: 'cadvisor'

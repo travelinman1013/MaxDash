@@ -1,0 +1,53 @@
+# Environment variables
+.env
+
+# Actual target files (keep examples)
+prometheus/targets/nodes.yml
+prometheus/targets/cadvisor.yml
+prometheus/targets/docker.yml
+prometheus/targets/applications.yml
+
+# Backup files
+*.bak
+*.backup
+*.swp
+*.swo
+*~
+
+# Logs
+*.log
+logs/
+
+# Docker volumes (data is persistent in named volumes)
+data/
+volumes/
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE files
+.vscode/
+.idea/
+*.iml
+*.sublime-project
+*.sublime-workspace
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+
+# Grafana dashboards (if you want to manage them separately)
+# grafana/provisioning/dashboards/dashboards/*.json
+
+# SSL/TLS certificates
+*.pem
+*.key
+*.crt
+*.cert
+
+# Sensitive data
+secrets/
+credentials/

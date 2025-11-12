@@ -1,0 +1,210 @@
+# Container Monitoring Alert Rules
+# https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/
+
+groups:
+  - name: container_alerts
+    interval: 30s
+    rules:
+      # Container Down - Expected container is not running
+      - alert: ContainerDown
+        expr: time() - container_last_seen{name!~".*POD.*"} > 60
+        for: 1m
+        labels:
+          severity: critical
+          category: availability
+        annotations:
+          summary: "Container {{ $labels.name }} is down"
+          description: "Container {{ $labels.name }} on {{ $labels.instance }} has not been seen for more than 1 minute.\n  LABELS = {{ $labels }}"
+          runbook: "Check Docker service status with 'docker ps -a'. Investigate container logs and restart if needed."
+
+      # Container High CPU Usage
+      - alert: ContainerHighCPU
+        expr: (sum(rate(container_cpu_usage_seconds_total{name!~".*POD.*",name!=""}[5m])) by (name, instance) * 100) > 80
+        for: 5m
+        labels:
+          severity: warning
+          category: performance
+        annotations:
+          summary: "Container {{ $labels.name }} high CPU usage"
+          description: "Container {{ $labels.name }} on {{ $labels.instance }} has been using more than 80% CPU for more than 5 minutes.\n  VALUE = {{ $value | humanize }}%\n  LABELS = {{ $labels }}"
+          runbook: "Check container processes with 'docker stats'. Consider resource limits or application optimization."
+
+      # Container Critical CPU Usage
+      - alert: ContainerCriticalCPU
+        expr: (sum(rate(container_cpu_usage_seconds_total{name!~".*POD.*",name!=""}[5m])) by (name, instance) * 100) > 95
+        for: 3m
+        labels:
+          severity: critical
+          category: performance
+        annotations:
+          summary: "Container {{ $labels.name }} critical CPU usage"
+          description: "Container {{ $labels.name }} on {{ $labels.instance }} has been using more than 95% CPU for more than 3 minutes.\n  VALUE = {{ $value | humanize }}%\n  LABELS = {{ $labels }}"
+          runbook: "Immediate action required. Container may be in a CPU loop or under extreme load."
+
+      # Container High Memory Usage
+      - alert: ContainerHighMemory
+        expr: (container_memory_usage_bytes{name!~".*POD.*",name!=""} / container_spec_memory_limit_bytes{name!~".*POD.*",name!=""}) * 100 > 90
+        for: 5m
+        labels:
+          severity: warning
+          category: performance
+        annotations:
+          summary: "Container {{ $labels.name }} high memory usage"
+          description: "Container {{ $labels.name }} on {{ $labels.instance }} has been using more than 90% of its memory limit for more than 5 minutes.\n  VALUE = {{ $value | humanize }}%\n  LABELS = {{ $labels }}"
+          runbook: "Check memory consumption patterns. Consider increasing memory limits or fixing memory leaks."
+
+      # Container Critical Memory Usage
+      - alert: ContainerCriticalMemory
+        expr: (container_memory_usage_bytes{name!~".*POD.*",name!=""} / container_spec_memory_limit_bytes{name!~".*POD.*",name!=""}) * 100 > 95
+        for: 2m
+        labels:
+          severity: critical
+          category: performance
+        annotations:
+          summary: "Container {{ $labels.name }} critical memory usage"
+          description: "Container {{ $labels.name }} on {{ $labels.instance }} has been using more than 95% of its memory limit. OOM kill imminent.\n  VALUE = {{ $value | humanize }}%\n  LABELS = {{ $labels }}"
+          runbook: "Immediate action required. Container may be killed by OOM. Increase limits or restart."
+
+      # Container Memory Usage (No Limit Set)
+      - alert: ContainerHighMemoryNoLimit
+        expr: container_memory_usage_bytes{name!~".*POD.*",name!="",container_spec_memory_limit_bytes="0"} > 1073741824
+        for: 5m
+        labels:
+          severity: warning
+          category: performance
+        annotations:
+          summary: "Container {{ $labels.name }} using significant memory without limit"
+          description: "Container {{ $labels.name }} on {{ $labels.instance }} is using more than 1GB memory with no limit set.\n  VALUE = {{ $value | humanize }} bytes\n  LABELS = {{ $labels }}"
+          runbook: "Set memory limits for this container to prevent host resource exhaustion."
+
+      # Container Restarting Frequently
+      - alert: ContainerRestartingFrequently
+        expr: rate(container_last_seen{name!~".*POD.*",name!=""}[15m]) > 0.2
+        for: 5m
+        labels:
+          severity: warning
+          category: stability
+        annotations:
+          summary: "Container {{ $labels.name }} restarting frequently"
+          description: "Container {{ $labels.name }} on {{ $labels.instance }} has restarted more than 3 times in the last 15 minutes.\n  VALUE = {{ $value }}\n  LABELS = {{ $labels }}"
+          runbook: "Check container logs with 'docker logs'. Investigate application crashes or configuration issues."
+
+      # Container Restarting Continuously
+      - alert: ContainerRestartingContinuously
+        expr: rate(container_last_seen{name!~".*POD.*",name!=""}[15m]) > 0.5
+        for: 3m
+        labels:
+          severity: critical
+          category: stability
+        annotations:
+          summary: "Container {{ $labels.name }} in restart loop"
+          description: "Container {{ $labels.name }} on {{ $labels.instance }} is restarting continuously (crash loop).\n  VALUE = {{ $value }}\n  LABELS = {{ $labels }}"
+          runbook: "Critical restart loop detected. Check logs immediately and stop container if necessary."
+
+      # Container OOM Killed
+      - alert: ContainerOOMKilled
+        expr: increase(container_oom_events_total{name!~".*POD.*",name!=""}[5m]) > 0
+        for: 1m
+        labels:
+          severity: critical
+          category: stability
+        annotations:
+          summary: "Container {{ $labels.name }} killed by OOM"
+          description: "Container {{ $labels.name }} on {{ $labels.instance }} was killed by Out Of Memory killer.\n  VALUE = {{ $value }}\n  LABELS = {{ $labels }}"
+          runbook: "Increase container memory limits or investigate memory leaks in the application."
+
+      # Container Throttled
+      - alert: ContainerCPUThrottled
+        expr: rate(container_cpu_cfs_throttled_seconds_total{name!~".*POD.*",name!=""}[5m]) > 0.5
+        for: 10m
+        labels:
+          severity: warning
+          category: performance
+        annotations:
+          summary: "Container {{ $labels.name }} CPU throttled"
+          description: "Container {{ $labels.name }} on {{ $labels.instance }} is being CPU throttled for more than 50% of the time.\n  VALUE = {{ $value | humanize }}\n  LABELS = {{ $labels }}"
+          runbook: "Container is hitting CPU limits. Consider increasing CPU limits or optimizing application."
+
+      # Container Low Disk Space
+      - alert: ContainerLowDiskSpace
+        expr: (container_fs_usage_bytes{name!~".*POD.*",name!=""} / container_fs_limit_bytes{name!~".*POD.*",name!=""}) * 100 > 85
+        for: 5m
+        labels:
+          severity: warning
+          category: storage
+        annotations:
+          summary: "Container {{ $labels.name }} low disk space"
+          description: "Container {{ $labels.name }} on {{ $labels.instance }} filesystem usage is above 85%.\n  VALUE = {{ $value | humanize }}%\n  LABELS = {{ $labels }}"
+          runbook: "Clean up container filesystem or increase storage allocation. Check for log buildup."
+
+      # Too Many Containers Running
+      - alert: TooManyContainers
+        expr: count(container_last_seen{name!~".*POD.*",name!=""}) by (instance) > 100
+        for: 5m
+        labels:
+          severity: warning
+          category: capacity
+        annotations:
+          summary: "Too many containers on {{ $labels.instance }}"
+          description: "Host {{ $labels.instance }} is running more than 100 containers.\n  VALUE = {{ $value }}\n  LABELS = {{ $labels }}"
+          runbook: "Review container sprawl. Clean up unused containers or distribute load across hosts."
+
+      # Container Network High Transmit
+      - alert: ContainerHighNetworkTransmit
+        expr: rate(container_network_transmit_bytes_total{name!~".*POD.*",name!=""}[5m]) / 1024 / 1024 > 100
+        for: 10m
+        labels:
+          severity: warning
+          category: network
+        annotations:
+          summary: "Container {{ $labels.name }} high network transmit"
+          description: "Container {{ $labels.name }} on {{ $labels.instance }} is transmitting more than 100 MB/s.\n  VALUE = {{ $value | humanize }} MB/s\n  LABELS = {{ $labels }}"
+          runbook: "Monitor network patterns. Check for data exfiltration or unexpected traffic."
+
+      # Container Network High Receive
+      - alert: ContainerHighNetworkReceive
+        expr: rate(container_network_receive_bytes_total{name!~".*POD.*",name!=""}[5m]) / 1024 / 1024 > 100
+        for: 10m
+        labels:
+          severity: warning
+          category: network
+        annotations:
+          summary: "Container {{ $labels.name }} high network receive"
+          description: "Container {{ $labels.name }} on {{ $labels.instance }} is receiving more than 100 MB/s.\n  VALUE = {{ $value | humanize }} MB/s\n  LABELS = {{ $labels }}"
+          runbook: "Monitor network patterns. Check for DDoS or unusual traffic patterns."
+
+      # Container Not Healthy (if health checks are configured)
+      - alert: ContainerUnhealthy
+        expr: container_health_status{name!~".*POD.*",name!=""} == 0
+        for: 2m
+        labels:
+          severity: critical
+          category: health
+        annotations:
+          summary: "Container {{ $labels.name }} is unhealthy"
+          description: "Container {{ $labels.name }} on {{ $labels.instance }} has failed health checks.\n  LABELS = {{ $labels }}"
+          runbook: "Check container health endpoint and logs. Restart if necessary."
+
+      # Docker Daemon Down
+      - alert: DockerDaemonDown
+        expr: up{job=~"docker-daemon.*"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          category: availability
+        annotations:
+          summary: "Docker daemon down on {{ $labels.instance }}"
+          description: "Docker daemon on {{ $labels.instance }} is not responding.\n  LABELS = {{ $labels }}"
+          runbook: "Check Docker service status with 'systemctl status docker'. Restart if needed."
+
+      # High Number of Container Failures
+      - alert: HighContainerFailureRate
+        expr: rate(container_last_seen{name!~".*POD.*",name!=""}[10m]) > 0.1
+        for: 10m
+        labels:
+          severity: warning
+          category: stability
+        annotations:
+          summary: "High container failure rate on {{ $labels.instance }}"
+          description: "Host {{ $labels.instance }} is experiencing a high rate of container failures.\n  VALUE = {{ $value }}\n  LABELS = {{ $labels }}"
+          runbook: "Investigate system stability. Check host resources and Docker daemon health."

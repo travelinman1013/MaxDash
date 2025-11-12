@@ -1,0 +1,287 @@
+# Application Monitoring Alert Rules
+# https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/
+#
+# Note: These are generic application alert rules. You'll need to customize
+# the metric names and thresholds based on your specific applications.
+
+groups:
+  - name: application_alerts
+    interval: 30s
+    rules:
+      # Application Down - Service is unreachable
+      - alert: ApplicationDown
+        expr: up{job="applications"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          category: availability
+        annotations:
+          summary: "Application {{ $labels.app }} is down"
+          description: "Application {{ $labels.app }} on {{ $labels.instance }} has been unreachable for more than 2 minutes.\n  LABELS = {{ $labels }}"
+          runbook: "Check application service status, logs, and health endpoint. Restart if necessary."
+
+      # High Response Time (95th percentile)
+      # Note: Requires your app to expose http_request_duration_seconds histogram
+      - alert: HighResponseTime
+        expr: histogram_quantile(0.95, rate(http_request_duration_seconds_bucket{job="applications"}[5m])) > 1
+        for: 5m
+        labels:
+          severity: warning
+          category: performance
+        annotations:
+          summary: "High response time for {{ $labels.app }}"
+          description: "Application {{ $labels.app }} on {{ $labels.instance }} has p95 response time above 1 second for more than 5 minutes.\n  VALUE = {{ $value | humanizeDuration }}\n  LABELS = {{ $labels }}"
+          runbook: "Check application performance metrics, database queries, and external dependencies."
+
+      # Critical Response Time
+      - alert: CriticalResponseTime
+        expr: histogram_quantile(0.95, rate(http_request_duration_seconds_bucket{job="applications"}[5m])) > 3
+        for: 3m
+        labels:
+          severity: critical
+          category: performance
+        annotations:
+          summary: "Critical response time for {{ $labels.app }}"
+          description: "Application {{ $labels.app }} on {{ $labels.instance }} has p95 response time above 3 seconds.\n  VALUE = {{ $value | humanizeDuration }}\n  LABELS = {{ $labels }}"
+          runbook: "Immediate action required. Check for database issues, resource constraints, or code problems."
+
+      # High Error Rate (5xx responses)
+      # Note: Requires your app to expose http_requests_total counter with status label
+      - alert: HighErrorRate
+        expr: |
+          (
+            sum(rate(http_requests_total{job="applications",status=~"5.."}[5m])) by (app, instance)
+            /
+            sum(rate(http_requests_total{job="applications"}[5m])) by (app, instance)
+          ) * 100 > 5
+        for: 5m
+        labels:
+          severity: warning
+          category: errors
+        annotations:
+          summary: "High error rate for {{ $labels.app }}"
+          description: "Application {{ $labels.app }} on {{ $labels.instance }} has more than 5% error rate (5xx responses) for more than 5 minutes.\n  VALUE = {{ $value | humanize }}%\n  LABELS = {{ $labels }}"
+          runbook: "Check application logs for errors. Investigate failed requests and upstream dependencies."
+
+      # Critical Error Rate
+      - alert: CriticalErrorRate
+        expr: |
+          (
+            sum(rate(http_requests_total{job="applications",status=~"5.."}[5m])) by (app, instance)
+            /
+            sum(rate(http_requests_total{job="applications"}[5m])) by (app, instance)
+          ) * 100 > 25
+        for: 2m
+        labels:
+          severity: critical
+          category: errors
+        annotations:
+          summary: "Critical error rate for {{ $labels.app }}"
+          description: "Application {{ $labels.app }} on {{ $labels.instance }} has more than 25% error rate. Service is severely degraded.\n  VALUE = {{ $value | humanize }}%\n  LABELS = {{ $labels }}"
+          runbook: "Immediate action required. Consider rolling back recent changes or failing over."
+
+      # Service Unavailable (Health Check Failed)
+      # Note: Requires your app to expose up or health_status metric
+      - alert: ServiceHealthCheckFailed
+        expr: probe_success{job="applications"} == 0 or health_status{job="applications"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          category: health
+        annotations:
+          summary: "Health check failed for {{ $labels.app }}"
+          description: "Application {{ $labels.app }} on {{ $labels.instance }} is failing health checks.\n  LABELS = {{ $labels }}"
+          runbook: "Check application health endpoint. Review logs and verify dependencies are available."
+
+      # High Request Rate
+      - alert: HighRequestRate
+        expr: sum(rate(http_requests_total{job="applications"}[5m])) by (app, instance) > 1000
+        for: 10m
+        labels:
+          severity: warning
+          category: traffic
+        annotations:
+          summary: "High request rate for {{ $labels.app }}"
+          description: "Application {{ $labels.app }} on {{ $labels.instance }} is receiving more than 1000 requests/second for more than 10 minutes.\n  VALUE = {{ $value | humanize }} req/s\n  LABELS = {{ $labels }}"
+          runbook: "Monitor for potential DDoS or unusual traffic patterns. Consider scaling."
+
+      # Abnormal Request Rate Spike
+      - alert: RequestRateSpike
+        expr: |
+          (
+            sum(rate(http_requests_total{job="applications"}[1m])) by (app, instance)
+            /
+            sum(rate(http_requests_total{job="applications"}[1h])) by (app, instance)
+          ) > 3
+        for: 5m
+        labels:
+          severity: warning
+          category: traffic
+        annotations:
+          summary: "Request rate spike for {{ $labels.app }}"
+          description: "Application {{ $labels.app }} on {{ $labels.instance }} has 3x normal request rate.\n  VALUE = {{ $value }}x\n  LABELS = {{ $labels }}"
+          runbook: "Investigate sudden traffic increase. Check for bot traffic or marketing campaigns."
+
+      # Low Request Rate (Possible Issue)
+      - alert: LowRequestRate
+        expr: sum(rate(http_requests_total{job="applications"}[5m])) by (app, instance) < 1
+        for: 10m
+        labels:
+          severity: warning
+          category: traffic
+        annotations:
+          summary: "Low request rate for {{ $labels.app }}"
+          description: "Application {{ $labels.app }} on {{ $labels.instance }} is receiving less than 1 request/second for more than 10 minutes.\n  VALUE = {{ $value | humanize }} req/s\n  LABELS = {{ $labels }}"
+          runbook: "Verify if low traffic is expected. Check for network issues or load balancer misconfigurations."
+
+      # High 4xx Error Rate (Client Errors)
+      - alert: HighClientErrorRate
+        expr: |
+          (
+            sum(rate(http_requests_total{job="applications",status=~"4.."}[5m])) by (app, instance)
+            /
+            sum(rate(http_requests_total{job="applications"}[5m])) by (app, instance)
+          ) * 100 > 15
+        for: 10m
+        labels:
+          severity: warning
+          category: errors
+        annotations:
+          summary: "High client error rate for {{ $labels.app }}"
+          description: "Application {{ $labels.app }} on {{ $labels.instance }} has more than 15% client errors (4xx responses).\n  VALUE = {{ $value | humanize }}%\n  LABELS = {{ $labels }}"
+          runbook: "Check for bad requests, authentication issues, or API misuse. Review access logs."
+
+      # Database Connection Pool Exhausted
+      # Note: Requires your app to expose db_connection_pool metrics
+      - alert: DatabaseConnectionPoolExhausted
+        expr: |
+          (
+            sum(db_connections_active{job="applications"}) by (app, instance)
+            /
+            sum(db_connections_max{job="applications"}) by (app, instance)
+          ) * 100 > 90
+        for: 5m
+        labels:
+          severity: critical
+          category: database
+        annotations:
+          summary: "Database connection pool exhausted for {{ $labels.app }}"
+          description: "Application {{ $labels.app }} on {{ $labels.instance }} has used more than 90% of database connections.\n  VALUE = {{ $value | humanize }}%\n  LABELS = {{ $labels }}"
+          runbook: "Check for connection leaks or increase pool size. Review slow queries."
+
+      # High Database Query Time
+      - alert: HighDatabaseQueryTime
+        expr: histogram_quantile(0.95, rate(db_query_duration_seconds_bucket{job="applications"}[5m])) > 0.5
+        for: 5m
+        labels:
+          severity: warning
+          category: database
+        annotations:
+          summary: "High database query time for {{ $labels.app }}"
+          description: "Application {{ $labels.app }} p95 database query time is above 500ms for more than 5 minutes.\n  VALUE = {{ $value | humanizeDuration }}\n  LABELS = {{ $labels }}"
+          runbook: "Check slow query logs, missing indexes, or database resource constraints."
+
+      # Application Memory Usage High
+      # Note: Requires your app to expose process_resident_memory_bytes
+      - alert: ApplicationMemoryHigh
+        expr: process_resident_memory_bytes{job="applications"} / 1024 / 1024 / 1024 > 2
+        for: 10m
+        labels:
+          severity: warning
+          category: memory
+        annotations:
+          summary: "High memory usage for {{ $labels.app }}"
+          description: "Application {{ $labels.app }} on {{ $labels.instance }} is using more than 2GB of memory.\n  VALUE = {{ $value | humanize }}GB\n  LABELS = {{ $labels }}"
+          runbook: "Check for memory leaks. Review application logs and consider scaling."
+
+      # Too Many Goroutines/Threads
+      # Note: For Go applications exposing go_goroutines or similar thread count metrics
+      - alert: TooManyGoroutines
+        expr: go_goroutines{job="applications"} > 10000
+        for: 10m
+        labels:
+          severity: warning
+          category: performance
+        annotations:
+          summary: "Too many goroutines in {{ $labels.app }}"
+          description: "Application {{ $labels.app }} on {{ $labels.instance }} has more than 10,000 goroutines.\n  VALUE = {{ $value }}\n  LABELS = {{ $labels }}"
+          runbook: "Check for goroutine leaks. Review concurrent operations and context cancellation."
+
+      # API Rate Limit Approaching
+      # Note: Requires your app to expose rate limit metrics
+      - alert: ApiRateLimitApproaching
+        expr: |
+          (
+            sum(rate(api_rate_limit_consumed{job="applications"}[5m])) by (app, instance)
+            /
+            sum(api_rate_limit_max{job="applications"}) by (app, instance)
+          ) * 100 > 80
+        for: 5m
+        labels:
+          severity: warning
+          category: limits
+        annotations:
+          summary: "API rate limit approaching for {{ $labels.app }}"
+          description: "Application {{ $labels.app }} on {{ $labels.instance }} has consumed more than 80% of rate limit.\n  VALUE = {{ $value | humanize }}%\n  LABELS = {{ $labels }}"
+          runbook: "Monitor API usage patterns. Consider request throttling or limit increase."
+
+      # Cache Miss Rate High
+      # Note: Requires your app to expose cache metrics
+      - alert: HighCacheMissRate
+        expr: |
+          (
+            sum(rate(cache_misses_total{job="applications"}[5m])) by (app, instance)
+            /
+            (sum(rate(cache_hits_total{job="applications"}[5m])) by (app, instance) + sum(rate(cache_misses_total{job="applications"}[5m])) by (app, instance))
+          ) * 100 > 50
+        for: 10m
+        labels:
+          severity: warning
+          category: performance
+        annotations:
+          summary: "High cache miss rate for {{ $labels.app }}"
+          description: "Application {{ $labels.app }} on {{ $labels.instance }} has more than 50% cache miss rate.\n  VALUE = {{ $value | humanize }}%\n  LABELS = {{ $labels }}"
+          runbook: "Check cache configuration and expiration policies. Verify cache server availability."
+
+      # Message Queue Full
+      # Note: Requires your app to expose queue metrics
+      - alert: MessageQueueFull
+        expr: |
+          (
+            sum(message_queue_size{job="applications"}) by (app, instance, queue)
+            /
+            sum(message_queue_capacity{job="applications"}) by (app, instance, queue)
+          ) * 100 > 90
+        for: 5m
+        labels:
+          severity: critical
+          category: queue
+        annotations:
+          summary: "Message queue {{ $labels.queue }} is full"
+          description: "Application {{ $labels.app }} queue {{ $labels.queue }} on {{ $labels.instance }} is more than 90% full.\n  VALUE = {{ $value | humanize }}%\n  LABELS = {{ $labels }}"
+          runbook: "Check consumer health and processing rate. Consider scaling consumers or increasing queue capacity."
+
+      # Background Job Processing Slow
+      - alert: BackgroundJobProcessingSlow
+        expr: histogram_quantile(0.95, rate(background_job_duration_seconds_bucket{job="applications"}[5m])) > 300
+        for: 10m
+        labels:
+          severity: warning
+          category: jobs
+        annotations:
+          summary: "Background jobs processing slowly for {{ $labels.app }}"
+          description: "Application {{ $labels.app }} on {{ $labels.instance }} has p95 background job duration above 5 minutes.\n  VALUE = {{ $value | humanizeDuration }}\n  LABELS = {{ $labels }}"
+          runbook: "Check job queue backlog and worker capacity. Optimize slow jobs or add workers."
+
+      # Application Version Mismatch
+      # Note: Useful during rolling deployments
+      - alert: ApplicationVersionMismatch
+        expr: count(count by (app, version) (application_version{job="applications"})) by (app) > 1
+        for: 30m
+        labels:
+          severity: info
+          category: deployment
+        annotations:
+          summary: "Multiple versions running for {{ $labels.app }}"
+          description: "Application {{ $labels.app }} has multiple versions running for more than 30 minutes. Rolling deployment may be stuck.\n  LABELS = {{ $labels }}"
+          runbook: "Check deployment status. Verify if this is expected during gradual rollout."

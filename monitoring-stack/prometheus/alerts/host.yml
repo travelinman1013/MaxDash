@@ -1,0 +1,222 @@
+# Host Monitoring Alert Rules
+# https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/
+
+groups:
+  - name: host_alerts
+    interval: 30s
+    rules:
+      # Host Down - Instance is unreachable
+      - alert: HostDown
+        expr: up{job=~"node-exporter.*"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          category: availability
+        annotations:
+          summary: "Host {{ $labels.instance }} is down"
+          description: "Host {{ $labels.instance }} has been unreachable for more than 1 minute.\n  VALUE = {{ $value }}\n  LABELS = {{ $labels }}"
+          runbook: "Check network connectivity, SSH access, and node-exporter service status"
+
+      # High CPU Usage
+      - alert: HighCPUUsage
+        expr: 100 - (avg by(instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100) > 80
+        for: 5m
+        labels:
+          severity: warning
+          category: performance
+        annotations:
+          summary: "High CPU usage on {{ $labels.instance }}"
+          description: "CPU usage on {{ $labels.instance }} has been above 80% for more than 5 minutes.\n  VALUE = {{ $value | humanize }}%\n  LABELS = {{ $labels }}"
+          runbook: "Check top processes with 'top' or 'htop'. Investigate resource-intensive applications."
+
+      # Critical CPU Usage
+      - alert: CriticalCPUUsage
+        expr: 100 - (avg by(instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100) > 95
+        for: 3m
+        labels:
+          severity: critical
+          category: performance
+        annotations:
+          summary: "Critical CPU usage on {{ $labels.instance }}"
+          description: "CPU usage on {{ $labels.instance }} has been above 95% for more than 3 minutes.\n  VALUE = {{ $value | humanize }}%\n  LABELS = {{ $labels }}"
+          runbook: "Immediate action required. Check for runaway processes or DDoS attacks."
+
+      # High Memory Usage
+      - alert: HighMemoryUsage
+        expr: (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100 > 90
+        for: 5m
+        labels:
+          severity: warning
+          category: performance
+        annotations:
+          summary: "High memory usage on {{ $labels.instance }}"
+          description: "Memory usage on {{ $labels.instance }} has been above 90% for more than 5 minutes.\n  VALUE = {{ $value | humanize }}%\n  LABELS = {{ $labels }}"
+          runbook: "Check memory-intensive processes. Consider adding swap or increasing RAM."
+
+      # Critical Memory Usage
+      - alert: CriticalMemoryUsage
+        expr: (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100 > 95
+        for: 2m
+        labels:
+          severity: critical
+          category: performance
+        annotations:
+          summary: "Critical memory usage on {{ $labels.instance }}"
+          description: "Memory usage on {{ $labels.instance }} has been above 95% for more than 2 minutes. System may start OOM killing processes.\n  VALUE = {{ $value | humanize }}%\n  LABELS = {{ $labels }}"
+          runbook: "Immediate action required. Identify and kill memory-hogging processes or restart services."
+
+      # Disk Space Low
+      - alert: DiskSpaceLow
+        expr: (node_filesystem_avail_bytes{fstype=~"ext4|xfs|vfat"} / node_filesystem_size_bytes{fstype=~"ext4|xfs|vfat"}) * 100 < 10
+        for: 5m
+        labels:
+          severity: warning
+          category: storage
+        annotations:
+          summary: "Low disk space on {{ $labels.instance }}"
+          description: "Disk space on {{ $labels.instance }} mountpoint {{ $labels.mountpoint }} is below 10%.\n  VALUE = {{ $value | humanize }}%\n  LABELS = {{ $labels }}"
+          runbook: "Clean up logs, remove old files, or expand disk capacity"
+
+      # Disk Space Critical
+      - alert: DiskSpaceCritical
+        expr: (node_filesystem_avail_bytes{fstype=~"ext4|xfs|vfat"} / node_filesystem_size_bytes{fstype=~"ext4|xfs|vfat"}) * 100 < 5
+        for: 1m
+        labels:
+          severity: critical
+          category: storage
+        annotations:
+          summary: "Critical disk space on {{ $labels.instance }}"
+          description: "Disk space on {{ $labels.instance }} mountpoint {{ $labels.mountpoint }} is below 5%. System may become unstable.\n  VALUE = {{ $value | humanize }}%\n  LABELS = {{ $labels }}"
+          runbook: "Immediate cleanup required. Remove large files, clear logs, or emergency disk expansion."
+
+      # Disk Will Fill In 24 Hours
+      - alert: DiskWillFillIn24Hours
+        expr: predict_linear(node_filesystem_avail_bytes{fstype=~"ext4|xfs|vfat"}[6h], 24*3600) < 0
+        for: 1h
+        labels:
+          severity: warning
+          category: storage
+        annotations:
+          summary: "Disk {{ $labels.mountpoint }} will fill in 24 hours on {{ $labels.instance }}"
+          description: "Based on current usage trends, disk {{ $labels.mountpoint }} on {{ $labels.instance }} will fill in approximately 24 hours.\n  LABELS = {{ $labels }}"
+          runbook: "Plan disk cleanup or expansion before disk fills completely"
+
+      # High Disk I/O Wait
+      - alert: HighDiskIOWait
+        expr: rate(node_cpu_seconds_total{mode="iowait"}[5m]) * 100 > 50
+        for: 5m
+        labels:
+          severity: warning
+          category: performance
+        annotations:
+          summary: "High disk I/O wait on {{ $labels.instance }}"
+          description: "Disk I/O wait time on {{ $labels.instance }} has been above 50% for more than 5 minutes.\n  VALUE = {{ $value | humanize }}%\n  LABELS = {{ $labels }}"
+          runbook: "Check disk health with 'iostat' and 'iotop'. Look for slow disks or heavy I/O operations."
+
+      # High Inbound Network Traffic
+      - alert: HighInboundNetworkTraffic
+        expr: rate(node_network_receive_bytes_total{device!~"lo|veth.*|docker.*"}[5m]) / 1024 / 1024 > 100
+        for: 5m
+        labels:
+          severity: warning
+          category: network
+        annotations:
+          summary: "High inbound network traffic on {{ $labels.instance }}"
+          description: "Inbound network traffic on {{ $labels.instance }} interface {{ $labels.device }} has been above 100 MB/s for more than 5 minutes.\n  VALUE = {{ $value | humanize }} MB/s\n  LABELS = {{ $labels }}"
+          runbook: "Monitor network usage patterns. Check for unexpected traffic or potential DDoS."
+
+      # High Outbound Network Traffic
+      - alert: HighOutboundNetworkTraffic
+        expr: rate(node_network_transmit_bytes_total{device!~"lo|veth.*|docker.*"}[5m]) / 1024 / 1024 > 100
+        for: 5m
+        labels:
+          severity: warning
+          category: network
+        annotations:
+          summary: "High outbound network traffic on {{ $labels.instance }}"
+          description: "Outbound network traffic on {{ $labels.instance }} interface {{ $labels.device }} has been above 100 MB/s for more than 5 minutes.\n  VALUE = {{ $value | humanize }} MB/s\n  LABELS = {{ $labels }}"
+          runbook: "Check for data exfiltration, backups, or high user traffic."
+
+      # Network Interface Errors
+      - alert: NetworkInterfaceErrors
+        expr: rate(node_network_receive_errs_total[5m]) > 10 or rate(node_network_transmit_errs_total[5m]) > 10
+        for: 5m
+        labels:
+          severity: warning
+          category: network
+        annotations:
+          summary: "Network errors detected on {{ $labels.instance }}"
+          description: "Network interface {{ $labels.device }} on {{ $labels.instance }} is experiencing errors.\n  VALUE = {{ $value }}\n  LABELS = {{ $labels }}"
+          runbook: "Check network cable, switch port, or NIC driver issues with 'ethtool' and 'ip link'."
+
+      # High System Load
+      - alert: SystemLoadHigh
+        expr: node_load15 / count(node_cpu_seconds_total{mode="idle"}) without(cpu, mode) > 1.5
+        for: 10m
+        labels:
+          severity: warning
+          category: performance
+        annotations:
+          summary: "High system load on {{ $labels.instance }}"
+          description: "System load on {{ $labels.instance }} has been 1.5x CPU cores for more than 10 minutes.\n  VALUE = {{ $value | humanize }}\n  LABELS = {{ $labels }}"
+          runbook: "Check running processes and system resource usage. Consider scaling or optimization."
+
+      # Critical System Load
+      - alert: CriticalSystemLoad
+        expr: node_load5 / count(node_cpu_seconds_total{mode="idle"}) without(cpu, mode) > 2
+        for: 5m
+        labels:
+          severity: critical
+          category: performance
+        annotations:
+          summary: "Critical system load on {{ $labels.instance }}"
+          description: "System load on {{ $labels.instance }} has been 2x CPU cores for more than 5 minutes. System is severely overloaded.\n  VALUE = {{ $value | humanize }}\n  LABELS = {{ $labels }}"
+          runbook: "Immediate action required. Kill non-essential processes or add capacity."
+
+      # High Swap Usage
+      - alert: HighSwapUsage
+        expr: (1 - (node_memory_SwapFree_bytes / node_memory_SwapTotal_bytes)) * 100 > 80
+        for: 5m
+        labels:
+          severity: warning
+          category: performance
+        annotations:
+          summary: "High swap usage on {{ $labels.instance }}"
+          description: "Swap usage on {{ $labels.instance }} has been above 80% for more than 5 minutes.\n  VALUE = {{ $value | humanize }}%\n  LABELS = {{ $labels }}"
+          runbook: "System is thrashing. Identify memory-hungry processes or add more RAM."
+
+      # Clock Skew Detected
+      - alert: ClockSkewDetected
+        expr: abs(node_timex_offset_seconds) > 0.05
+        for: 2m
+        labels:
+          severity: warning
+          category: system
+        annotations:
+          summary: "Clock skew detected on {{ $labels.instance }}"
+          description: "System clock on {{ $labels.instance }} is out of sync by more than 50ms.\n  VALUE = {{ $value | humanize }}s\n  LABELS = {{ $labels }}"
+          runbook: "Check NTP service status. Ensure time synchronization is working correctly."
+
+      # File Descriptor Usage High
+      - alert: FileDescriptorUsageHigh
+        expr: (node_filefd_allocated / node_filefd_maximum) * 100 > 80
+        for: 5m
+        labels:
+          severity: warning
+          category: system
+        annotations:
+          summary: "High file descriptor usage on {{ $labels.instance }}"
+          description: "File descriptor usage on {{ $labels.instance }} has been above 80% for more than 5 minutes.\n  VALUE = {{ $value | humanize }}%\n  LABELS = {{ $labels }}"
+          runbook: "Check for file descriptor leaks. Increase limits in /etc/security/limits.conf if needed."
+
+      # System Uptime Reset
+      - alert: SystemReboot
+        expr: node_time_seconds - node_boot_time_seconds < 600
+        for: 1m
+        labels:
+          severity: info
+          category: system
+        annotations:
+          summary: "System {{ $labels.instance }} recently rebooted"
+          description: "System {{ $labels.instance }} has been up for less than 10 minutes.\n  LABELS = {{ $labels }}"
+          runbook: "Verify reboot was planned. Check system logs for unexpected reboots."
