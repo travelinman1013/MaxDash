@@ -17,6 +17,7 @@ A complete, production-ready monitoring solution using **Prometheus**, **Grafana
 
 - [Quick Start](#quick-start)
 - [Architecture Overview](#architecture-overview)
+- [Mac Host Monitoring](#mac-host-monitoring)
 - [Configuration Guide](#configuration-guide)
 - [Adding Hosts to Monitoring](#adding-hosts-to-monitoring)
 - [Alerting Setup](#alerting-setup)
@@ -135,6 +136,96 @@ PostgreSQL is used as Grafana's backend database instead of the default SQLite. 
 - **HA-ready**: Easy to scale to multiple Grafana instances with load balancing
 - **Better performance**: Handles concurrent users better than SQLite
 - **Production-grade**: More reliable for production deployments
+
+---
+
+## Mac Host Monitoring
+
+This stack includes native macOS host monitoring, perfect for monitoring the Mac Studio or MacBook that's running the Docker stack itself.
+
+### Overview
+
+- **Native exporters** (installed via Homebrew) run directly on macOS
+- **Prometheus** (in Docker) scrapes native exporters via `host.docker.internal`
+- **Grafana** displays unified view of Mac host + containers
+
+### Key Difference: Dual Port Setup
+
+| Port | Exporter | Monitors | Location |
+|------|----------|----------|----------|
+| 9101 | node_exporter (native) | **Mac host** (256GB RAM, M3 Ultra) | macOS |
+| 9100 | node-exporter (container) | **Docker VM** (8-16GB allocated) | Docker |
+
+**Important:** The containerized node-exporter on port 9100 reports Docker VM metrics, NOT Mac host metrics. For accurate Mac hardware metrics, always use port 9101 or query `job="mac-studio-host"`.
+
+### Quick Setup
+
+```bash
+# 1. Install native exporter
+brew install node_exporter
+
+# 2. Configure custom port (avoid conflict with Docker's 9100)
+echo "--web.listen-address=:9101" > /opt/homebrew/etc/node_exporter.args
+
+# 3. Start service (auto-starts on boot)
+brew services start node_exporter
+
+# 4. Verify metrics
+curl http://localhost:9101/metrics | grep node_memory_total_bytes
+
+# 5. Restart Prometheus to pick up new target
+docker compose restart prometheus
+
+# 6. Access dashboard
+# Open Grafana at http://localhost:3001
+# Look for "Mac Studio Activity Monitor" dashboard
+```
+
+### Dashboard Features
+
+The "Mac Studio Activity Monitor" dashboard includes:
+
+1. **System Overview**: CPU, Memory, Disk gauges + Uptime
+2. **Memory Details**: Breakdown showing 256GB total (not VM memory)
+3. **CPU Details**: Usage by mode + Load average
+4. **Disk & Network I/O**: Real-time throughput
+5. **Container Metrics**: Docker containers running on Mac
+
+### Alert Rules
+
+8 Mac-specific alerts configured in `prometheus/alerts/mac-host.yml`:
+- MacStudioDown (critical): Exporter unreachable
+- High/Critical CPU: >80% / >95% usage
+- High/Critical Memory: >80% / >90% of 256GB
+- Low/Critical Disk Space: >80% / >90% used
+- High Load: Load average >20
+
+### Troubleshooting
+
+**Target shows DOWN:**
+```bash
+brew services list | grep node_exporter
+brew services restart node_exporter
+curl http://localhost:9101/metrics | head
+```
+
+**Dashboard shows wrong RAM (8-16GB instead of 256GB):**
+- Check dashboard panels use `job="mac-studio-host"` (not `job="node-exporter-local"`)
+- The containerized exporter reports VM metrics, native exporter reports Mac metrics
+
+**Port conflict:**
+```bash
+# Check what's using port 9101
+lsof -i :9101
+
+# If needed, change port in /opt/homebrew/etc/node_exporter.args
+# and update prometheus/prometheus.yml accordingly
+```
+
+### Documentation
+
+For complete setup, configuration, and troubleshooting guide:
+- See: `docs/MAC_HOST_MONITORING.md`
 
 ---
 

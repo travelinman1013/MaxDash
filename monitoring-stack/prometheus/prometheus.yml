@@ -134,3 +134,18 @@ scrape_configs:
         target_label: instance
       - target_label: __address__
         replacement: __param_target
+
+  # Mac Studio Host - System-wide metrics (CPU, Memory, Disk, Network)
+  # Native node_exporter running on macOS (port 9101)
+  - job_name: 'mac-studio-host'
+    scrape_interval: 15s
+    static_configs:
+      - targets: ['host.docker.internal:9101']
+        labels:
+          instance: 'mac-studio-m3-ultra'
+          hostname: 'mac-studio'
+          service: 'node-exporter'
+          environment: 'host'
+          platform: 'darwin'
+          arch: 'arm64'
+          host_type: 'mac-host'

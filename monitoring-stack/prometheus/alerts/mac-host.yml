@@ -1,0 +1,189 @@
+groups:
+  - name: mac_studio_alerts
+    interval: 30s
+    rules:
+      # Mac Host Availability
+      - alert: MacStudioDown
+        expr: up{job="mac-studio-host"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          component: host
+          platform: darwin
+        annotations:
+          summary: "Mac Studio host exporter is down"
+          description: "The node_exporter on Mac Studio ({{ $labels.instance }}) has been unreachable for 2 minutes."
+          runbook: |
+            1. Check if node_exporter service is running:
+               brew services list | grep node_exporter
+            2. If stopped, restart it:
+               brew services restart node_exporter
+            3. Verify the endpoint:
+               curl http://localhost:9101/metrics
+            4. Check logs:
+               tail -f /opt/homebrew/var/log/node_exporter.err.log
+
+      # CPU Alerts
+      - alert: MacStudioHighCPU
+        expr: |
+          (100 - (avg by (instance) (rate(node_cpu_seconds_total{job="mac-studio-host",mode="idle"}[5m])) * 100)) > 80
+        for: 5m
+        labels:
+          severity: warning
+          component: cpu
+          platform: darwin
+        annotations:
+          summary: "Mac Studio CPU usage is high"
+          description: |
+            CPU usage on Mac Studio is {{ $value | humanize }}% (threshold: 80%)
+            Instance: {{ $labels.instance }}
+          runbook: |
+            1. Check top CPU consumers:
+               top -o cpu -n 20
+            2. Review Activity Monitor for runaway processes
+            3. Consider if this is expected load
+            4. Check for stuck processes or loops
+
+      - alert: MacStudioCriticalCPU
+        expr: |
+          (100 - (avg by (instance) (rate(node_cpu_seconds_total{job="mac-studio-host",mode="idle"}[5m])) * 100)) > 95
+        for: 3m
+        labels:
+          severity: critical
+          component: cpu
+          platform: darwin
+        annotations:
+          summary: "Mac Studio CPU usage is critical"
+          description: |
+            CPU usage on Mac Studio is {{ $value | humanize }}% (threshold: 95%)
+            Instance: {{ $labels.instance }}
+            This may impact system performance.
+          runbook: |
+            1. Immediately check Activity Monitor
+            2. Identify and stop resource-intensive processes
+            3. Check for infinite loops or stuck processes
+            4. Consider restarting problematic applications
+
+      # Memory Alerts (256GB total)
+      - alert: MacStudioHighMemory
+        expr: |
+          ((node_memory_total_bytes{job="mac-studio-host"} - node_memory_free_bytes{job="mac-studio-host"})
+          / node_memory_total_bytes{job="mac-studio-host"} * 100) > 80
+        for: 5m
+        labels:
+          severity: warning
+          component: memory
+          platform: darwin
+        annotations:
+          summary: "Mac Studio memory usage is high"
+          description: |
+            Memory usage on Mac Studio is {{ $value | humanize }}% of 256GB (threshold: 80%)
+            Instance: {{ $labels.instance }}
+            Used: {{ with query "node_memory_total_bytes{job='mac-studio-host'} - node_memory_free_bytes{job='mac-studio-host'}" }}{{ . | first | value | humanize }}B{{ end }}
+          runbook: |
+            1. Check memory usage in Activity Monitor
+            2. Look for memory leaks in running applications
+            3. Close unused applications
+            4. Check for large caches or temporary files
+            5. Consider if this is expected for current workload
+
+      - alert: MacStudioCriticalMemory
+        expr: |
+          ((node_memory_total_bytes{job="mac-studio-host"} - node_memory_free_bytes{job="mac-studio-host"})
+          / node_memory_total_bytes{job="mac-studio-host"} * 100) > 90
+        for: 3m
+        labels:
+          severity: critical
+          component: memory
+          platform: darwin
+        annotations:
+          summary: "Mac Studio memory usage is critical"
+          description: |
+            Memory usage on Mac Studio is {{ $value | humanize }}% of 256GB (threshold: 90%)
+            Instance: {{ $labels.instance }}
+            System may start swapping heavily.
+          runbook: |
+            1. Identify top memory consumers immediately:
+               ps aux | sort -nrk 4 | head -20
+            2. Force quit memory-intensive applications
+            3. Check for runaway processes or memory leaks
+            4. Clear system caches if appropriate
+            5. Monitor swap usage
+
+      # Disk Space Alerts
+      - alert: MacStudioDiskSpaceLow
+        expr: |
+          ((node_filesystem_size_bytes{job="mac-studio-host",fstype!="tmpfs",mountpoint="/"}
+          - node_filesystem_free_bytes{job="mac-studio-host",fstype!="tmpfs",mountpoint="/"})
+          / node_filesystem_size_bytes{job="mac-studio-host",fstype!="tmpfs",mountpoint="/"} * 100) > 80
+        for: 5m
+        labels:
+          severity: warning
+          component: disk
+          platform: darwin
+        annotations:
+          summary: "Mac Studio disk space is low"
+          description: |
+            Disk usage on Mac Studio root volume is {{ $value | humanize }}% (threshold: 80%)
+            Instance: {{ $labels.instance }}
+            Free: {{ with query "node_filesystem_free_bytes{job='mac-studio-host',mountpoint='/'}" }}{{ . | first | value | humanize }}B{{ end }}
+          runbook: |
+            1. Check disk usage:
+               df -h /
+            2. Find large directories:
+               du -sh /* | sort -h
+            3. Clean up:
+               - Empty Trash
+               - Remove old Time Machine backups
+               - Clear ~/Downloads, ~/Library/Caches
+               - Remove old Docker images: docker system prune -a
+            4. Check for large log files in /var/log
+
+      - alert: MacStudioDiskSpaceCritical
+        expr: |
+          ((node_filesystem_size_bytes{job="mac-studio-host",fstype!="tmpfs",mountpoint="/"}
+          - node_filesystem_free_bytes{job="mac-studio-host",fstype!="tmpfs",mountpoint="/"})
+          / node_filesystem_size_bytes{job="mac-studio-host",fstype!="tmpfs",mountpoint="/"} * 100) > 90
+        for: 3m
+        labels:
+          severity: critical
+          component: disk
+          platform: darwin
+        annotations:
+          summary: "Mac Studio disk space is critical"
+          description: |
+            Disk usage on Mac Studio root volume is {{ $value | humanize }}% (threshold: 90%)
+            Instance: {{ $labels.instance }}
+            System may become unstable if disk fills completely.
+          runbook: |
+            1. URGENT: Free disk space immediately
+            2. Stop non-essential applications
+            3. Remove large files/directories
+            4. Clear all caches and temporary files
+            5. Consider moving large files to external storage
+            6. Check for core dumps or crash logs
+
+      # Load Average Alert
+      - alert: MacStudioHighLoad
+        expr: |
+          node_load15{job="mac-studio-host"} > 20
+        for: 10m
+        labels:
+          severity: warning
+          component: system
+          platform: darwin
+        annotations:
+          summary: "Mac Studio system load is high"
+          description: |
+            15-minute load average on Mac Studio is {{ $value | humanize }} (threshold: 20)
+            Instance: {{ $labels.instance }}
+            This may indicate system stress or many queued processes.
+          runbook: |
+            1. Check load averages:
+               uptime
+            2. Review running processes:
+               top -o cpu
+            3. Check for I/O bottlenecks:
+               iostat -x 1 10
+            4. Review system logs for errors
+            5. Consider if this is expected for current workload
