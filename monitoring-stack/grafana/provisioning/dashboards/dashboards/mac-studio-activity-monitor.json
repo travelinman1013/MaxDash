@@ -169,8 +169,8 @@
             "uid": "PBFA97CFB590B2093"
           },
           "editorMode": "code",
-          "expr": "((node_memory_total_bytes{job=\"mac-studio-host\"} - node_memory_free_bytes{job=\"mac-studio-host\"}) / node_memory_total_bytes{job=\"mac-studio-host\"}) * 100",
-          "legendFormat": "Memory Usage",
+          "expr": "((node_memory_active_bytes{job=\"mac-studio-host\"} + node_memory_wired_bytes{job=\"mac-studio-host\"} + node_memory_compressed_bytes{job=\"mac-studio-host\"}) / node_memory_total_bytes{job=\"mac-studio-host\"}) * 100",
+          "legendFormat": "Memory Usage (App Memory)",
           "range": true,
           "refId": "A"
         }

@@ -99,26 +99,27 @@ scrape_configs:
       - target_label: __address__
         replacement: __param_target
 
-  # Docker daemon metrics (requires daemon.json configuration)
+  # Docker daemon metrics - DISABLED (Docker Desktop doesn't support reliably on macOS)
+  # cAdvisor provides equivalent container metrics
   # Enable by adding to /etc/docker/daemon.json:
   # {
   #   "metrics-addr": "0.0.0.0:9323",
   #   "experimental": true
   # }
-  - job_name: 'docker-daemon-local'
-    static_configs:
-      - targets: ['host.docker.internal:9323']
-        labels:
-          instance: 'monitoring-server'
-          service: 'docker'
-          host_type: 'monitoring'
+  # - job_name: 'docker-daemon-local'
+  #   static_configs:
+  #     - targets: ['host.docker.internal:9323']
+  #       labels:
+  #         instance: 'monitoring-server'
+  #         service: 'docker'
+  #         host_type: 'monitoring'
 
   # Docker daemon - Remote hosts
-  - job_name: 'docker-daemon-remote'
-    file_sd_configs:
-      - files:
-          - '/etc/prometheus/targets/docker.yml'
-        refresh_interval: 30s
+  # - job_name: 'docker-daemon-remote'
+  #   file_sd_configs:
+  #     - files:
+  #         - '/etc/prometheus/targets/docker.yml'
+  #       refresh_interval: 30s
 
   # Application metrics (custom application endpoints)
   # Add your application endpoints here or via file-based service discovery
@@ -146,6 +147,6 @@ scrape_configs:
           hostname: 'mac-studio'
           service: 'node-exporter'
           environment: 'host'
-          platform: 'darwin'
+          os_platform: 'darwin'
           arch: 'arm64'
           host_type: 'mac-host'

@@ -185,17 +185,18 @@ groups:
           description: "Container {{ $labels.name }} on {{ $labels.instance }} has failed health checks.\n  LABELS = {{ $labels }}"
           runbook: "Check container health endpoint and logs. Restart if necessary."
 
-      # Docker Daemon Down
-      - alert: DockerDaemonDown
-        expr: up{job=~"docker-daemon.*"} == 0
-        for: 1m
-        labels:
-          severity: critical
-          category: availability
-        annotations:
-          summary: "Docker daemon down on {{ $labels.instance }}"
-          description: "Docker daemon on {{ $labels.instance }} is not responding.\n  LABELS = {{ $labels }}"
-          runbook: "Check Docker service status with 'systemctl status docker'. Restart if needed."
+      # Docker Daemon Down - DISABLED (Docker metrics endpoint disabled on macOS)
+      # Use cAdvisor metrics instead for container monitoring
+      # - alert: DockerDaemonDown
+      #   expr: up{job=~"docker-daemon.*"} == 0
+      #   for: 1m
+      #   labels:
+      #     severity: critical
+      #     category: availability
+      #   annotations:
+      #     summary: "Docker daemon down on {{ $labels.instance }}"
+      #     description: "Docker daemon on {{ $labels.instance }} is not responding.\n  LABELS = {{ $labels }}"
+      #     runbook: "Check Docker service status with 'systemctl status docker'. Restart if needed."
 
       # High Number of Container Failures
       - alert: HighContainerFailureRate
